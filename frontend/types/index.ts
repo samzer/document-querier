@@ -17,9 +17,10 @@ export interface DocumentStatus {
 }
 
 export interface SourceReference {
+  source_id: number;
   document_id: string;
   document_name: string;
-  page_number: number | null;
+  page_number: number | string | null;
   chunk_text: string;
 }
 

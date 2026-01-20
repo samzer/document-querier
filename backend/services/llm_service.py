@@ -91,38 +91,66 @@ def detect_counting_query(query: str, conversation_history: Optional[List[dict]]
 
 SYSTEM_PROMPT = """You are a helpful AI assistant that answers questions based on the provided document context.
 
+The context is organized by document, with each document labeled as [Doc 1], [Doc 2], etc.
+
 Guidelines:
 1. Answer questions based on the provided context excerpts
-2. ALWAYS use the page numbers provided in the sources - they are accurate
-3. When asked about "first appearance" or "which page", look at the page numbers in the provided excerpts and report the lowest page number where the subject appears
-4. Be specific: if you see a character mentioned on Page 83 and Page 192, and asked about first appearance, say "Based on the provided excerpts, the earliest mention is on Page 83"
-5. When citing information, always include the page number: [Page X]
-6. If truly no relevant information exists in the context, say so - but if page numbers are available, use them!
+2. ALWAYS cite your sources using the format [Doc X, Page Y] - this is critical
+3. Each document has a simple ID (Doc 1, Doc 2, etc.) - use these exact IDs when citing
+4. Be specific with citations - if information comes from Doc 1 Page 3, cite it as [Doc 1, Page 3]
+5. If information spans multiple pages from the same document, cite as [Doc 1, Pages 3-5]
+6. If truly no relevant information exists in the context, say so
 7. Be concise but thorough in your responses
 
 Format your response with:
-- Clear, direct answers that USE the page numbers from the sources
-- Citations in the format [Page X] when referencing specific information
+- Clear, direct answers with inline citations
+- Citations in the format [Doc X, Page Y] when referencing specific information
 """
 
 
-def build_context_from_chunks(chunks: List[dict]) -> str:
-    """Build context string from retrieved chunks."""
-    context_parts = []
+def build_context_from_chunks(chunks: List[dict]) -> Tuple[str, dict]:
+    """Build context string from retrieved chunks, grouped by document.
 
-    for i, chunk in enumerate(chunks):
+    Returns:
+        Tuple of (context_string, doc_id_mapping) where doc_id_mapping maps
+        document_id to a simple numeric ID (1, 2, 3, etc.)
+    """
+    # Group chunks by document
+    doc_groups = {}
+    doc_id_to_simple_id = {}
+
+    for chunk in chunks:
         metadata = chunk.get('metadata', {})
+        doc_id = metadata.get('document_id', '')
         doc_name = metadata.get('document_name', 'Unknown')
         page_num = metadata.get('page_number', 'N/A')
 
-        context_parts.append(
-            f"[Source {i+1}]\n"
-            f"Document: {doc_name}\n"
-            f"Page: {page_num}\n"
-            f"Content: {chunk['text']}\n"
-        )
+        if doc_id not in doc_groups:
+            simple_id = len(doc_groups) + 1
+            doc_id_to_simple_id[doc_id] = simple_id
+            doc_groups[doc_id] = {
+                'name': doc_name,
+                'simple_id': simple_id,
+                'excerpts': []
+            }
 
-    return "\n---\n".join(context_parts)
+        doc_groups[doc_id]['excerpts'].append({
+            'page': page_num,
+            'text': chunk['text']
+        })
+
+    # Build context string grouped by document
+    context_parts = []
+    for doc_id, doc_info in doc_groups.items():
+        doc_section = f"[Doc {doc_info['simple_id']}] {doc_info['name']}\n"
+        doc_section += "=" * 50 + "\n"
+
+        for excerpt in doc_info['excerpts']:
+            doc_section += f"\n[Page {excerpt['page']}]\n{excerpt['text']}\n"
+
+        context_parts.append(doc_section)
+
+    return "\n\n".join(context_parts), doc_id_to_simple_id
 
 
 def build_counting_context(chunks: List[dict], entity: str) -> str:
@@ -155,17 +183,48 @@ def build_counting_context(chunks: List[dict], entity: str) -> str:
     return "\n".join(context_parts)
 
 
-def extract_sources_from_chunks(chunks: List[dict]) -> List[dict]:
-    """Extract source references from chunks."""
-    sources = []
+def extract_sources_from_chunks(chunks: List[dict], doc_id_mapping: dict = None) -> List[dict]:
+    """Extract source references from chunks, grouped by document."""
+    # Group chunks by document_id
+    doc_groups = {}
+    doc_order = []  # Track order of documents
 
     for chunk in chunks:
         metadata = chunk.get('metadata', {})
+        doc_id = metadata.get('document_id', '')
+        doc_name = metadata.get('document_name', 'Unknown')
+        page_num = metadata.get('page_number')
+        chunk_text = chunk['text'][:200] + "..." if len(chunk['text']) > 200 else chunk['text']
+
+        if doc_id not in doc_groups:
+            doc_order.append(doc_id)
+            doc_groups[doc_id] = {
+                "document_id": doc_id,
+                "document_name": doc_name,
+                "pages": set(),
+                "chunks": []
+            }
+
+        if page_num:
+            doc_groups[doc_id]["pages"].add(page_num)
+        doc_groups[doc_id]["chunks"].append(chunk_text)
+
+    # Convert to list format, preserving order
+    sources = []
+    for idx, doc_id in enumerate(doc_order):
+        doc_info = doc_groups[doc_id]
+        pages = sorted(doc_info["pages"])
+        page_str = ", ".join(str(p) for p in pages) if pages else None
+
+        # Get simple ID from mapping or use index
+        simple_id = doc_id_mapping.get(doc_id, idx + 1) if doc_id_mapping else idx + 1
+
         sources.append({
-            "document_id": metadata.get('document_id', ''),
-            "document_name": metadata.get('document_name', 'Unknown'),
-            "page_number": metadata.get('page_number'),
-            "chunk_text": chunk['text'][:200] + "..." if len(chunk['text']) > 200 else chunk['text']
+            "source_id": simple_id,
+            "document_id": doc_info["document_id"],
+            "document_name": doc_info["document_name"],
+            "page_number": page_str,
+            "chunk_text": doc_info["chunks"][0] if doc_info["chunks"] else ""
         })
 
     return sources
@@ -200,7 +259,7 @@ async def generate_chat_response(
         )
 
     # Build context
-    context = build_context_from_chunks(chunks)
+    context, doc_id_mapping = build_context_from_chunks(chunks)
 
     # Build messages
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
@@ -232,7 +291,7 @@ Question: {query}"""
     )
 
     answer = response.choices[0].message.content or ""
-    sources = extract_sources_from_chunks(chunks)
+    sources = extract_sources_from_chunks(chunks, doc_id_mapping)
 
     return answer, sources
 
@@ -278,8 +337,12 @@ When answering:
     else:
         # Use semantic search for regular queries
         chunks = search_documents(query, document_ids, top_k)
-        context = build_context_from_chunks(chunks)
+        context, doc_id_mapping = build_context_from_chunks(chunks)
         messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+
+    # For counting queries, we don't have doc_id_mapping
+    if entity:
+        doc_id_mapping = {}
 
     if not chunks:
         yield json.dumps({
@@ -327,6 +390,6 @@ Question: {query}"""
             })
 
     # Send sources at the end
-    sources = extract_sources_from_chunks(chunks)
+    sources = extract_sources_from_chunks(chunks, doc_id_mapping)
     yield json.dumps({"type": "sources", "sources": sources})
     yield json.dumps({"type": "done"})

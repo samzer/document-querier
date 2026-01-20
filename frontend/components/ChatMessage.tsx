@@ -43,11 +43,16 @@ function SourceCitation({
               className="p-2 bg-gray-50 rounded text-xs border border-gray-100"
             >
               <div className="flex items-center space-x-2 mb-1">
+                <span className="inline-flex items-center justify-center w-6 h-6 bg-primary-100 text-primary-700 font-semibold rounded text-xs">
+                  {source.source_id || index + 1}
+                </span>
                 <span className="font-medium text-gray-700">
                   {source.document_name}
                 </span>
                 {source.page_number && (
-                  <span className="text-gray-500">Page {source.page_number}</span>
+                  <span className="text-gray-500">
+                    {String(source.page_number).includes(',') ? 'Pages' : 'Page'} {source.page_number}
+                  </span>
                 )}
               </div>
               <p className="text-gray-600 line-clamp-3">{source.chunk_text}</p>
