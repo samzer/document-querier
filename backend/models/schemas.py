@@ -99,3 +99,30 @@ class SummaryResponse(BaseModel):
 # Add documents to session
 class AddDocumentsRequest(BaseModel):
     document_ids: List[UUID]
+
+
+# Project schemas
+class ProjectCreate(BaseModel):
+    name: str
+    description: Optional[str] = None
+
+
+class ProjectUpdate(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+
+
+class ProjectResponse(BaseModel):
+    id: UUID
+    name: str
+    description: Optional[str] = None
+    created_at: datetime
+    updated_at: datetime
+    document_count: int = 0
+
+    class Config:
+        from_attributes = True
+
+
+class ProjectWithDocuments(ProjectResponse):
+    documents: List[DocumentResponse] = []

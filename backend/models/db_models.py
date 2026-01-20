@@ -14,6 +14,26 @@ session_documents = Table(
     Column('document_id', UUID(as_uuid=True), ForeignKey('documents.id', ondelete='CASCADE'), primary_key=True)
 )
 
+# Association table for project-document many-to-many relationship
+project_documents = Table(
+    'project_documents',
+    Base.metadata,
+    Column('project_id', UUID(as_uuid=True), ForeignKey('projects.id', ondelete='CASCADE'), primary_key=True),
+    Column('document_id', UUID(as_uuid=True), ForeignKey('documents.id', ondelete='CASCADE'), primary_key=True)
+)
+
+
+class Project(Base):
+    __tablename__ = 'projects'
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = Column(String(255), nullable=False)
+    description = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    documents = relationship("Document", secondary=project_documents, back_populates="projects")
+
 
 class Document(Base):
     __tablename__ = 'documents'
@@ -30,6 +50,7 @@ class Document(Base):
 
     summaries = relationship("Summary", back_populates="document", cascade="all, delete-orphan")
     sessions = relationship("ChatSession", secondary=session_documents, back_populates="documents")
+    projects = relationship("Project", secondary=project_documents, back_populates="documents")
 
 
 class ChatSession(Base):

@@ -1,256 +1,138 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
-import { v4 as uuidv4 } from 'uuid';
-import { Document, ChatMessage, Summary, SourceReference } from '@/types';
-import SourcePanel from '@/components/SourcePanel';
-import ChatPanel from '@/components/ChatPanel';
-import StudioPanel from '@/components/StudioPanel';
-import {
-  uploadDocument,
-  getDocuments,
-  deleteDocument,
-  createChatSession,
-  sendMessage,
-  pollDocumentStatus,
-  getAllSummaries,
-} from '@/lib/api';
+import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { Plus, FolderOpen, Sparkles } from 'lucide-react';
+import { Project } from '@/types';
+import { getProjects, createProject, deleteProject } from '@/lib/api';
+import ProjectCard from '@/components/ProjectCard';
+import CreateProjectModal from '@/components/CreateProjectModal';
 
 export default function Home() {
-  // Document state
-  const [documents, setDocuments] = useState<Document[]>([]);
-  const [selectedDocuments, setSelectedDocuments] = useState<Set<string>>(new Set());
-  const [isUploading, setIsUploading] = useState(false);
+  const router = useRouter();
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [showCreateModal, setShowCreateModal] = useState(false);
 
-  // Chat state
-  const [sessionId, setSessionId] = useState<string | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [streamingMessage, setStreamingMessage] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
-
-  // Studio state
-  const [recentSummaries, setRecentSummaries] = useState<Summary[]>([]);
-
-  // Load initial data
   useEffect(() => {
-    loadDocuments();
-    loadSummaries();
+    loadProjects();
   }, []);
 
-  const loadDocuments = async () => {
+  const loadProjects = async () => {
     try {
-      const docs = await getDocuments();
-      setDocuments(docs);
+      const data = await getProjects();
+      setProjects(data);
     } catch (error) {
-      console.error('Failed to load documents:', error);
+      console.error('Failed to load projects:', error);
+    } finally {
+      setIsLoading(false);
     }
   };
 
-  const loadSummaries = async () => {
+  const handleCreateProject = async (name: string, description?: string) => {
+    const newProject = await createProject(name, description);
+    setProjects((prev) => [newProject, ...prev]);
+  };
+
+  const handleDeleteProject = async (e: React.MouseEvent, projectId: string) => {
+    e.stopPropagation();
+    if (!confirm('Are you sure you want to delete this project? All documents will be removed.')) {
+      return;
+    }
+
     try {
-      const summaries = await getAllSummaries(10);
-      setRecentSummaries(summaries);
+      await deleteProject(projectId);
+      setProjects((prev) => prev.filter((p) => p.id !== projectId));
     } catch (error) {
-      console.error('Failed to load summaries:', error);
+      console.error('Failed to delete project:', error);
     }
   };
 
-  // Document handlers
-  const handleUpload = async (files: File[]) => {
-    setIsUploading(true);
-
-    for (const file of files) {
-      try {
-        const doc = await uploadDocument(file);
-        setDocuments((prev) => [doc, ...prev]);
-
-        // Poll for processing status
-        pollDocumentStatus(
-          doc.id,
-          (status) => {
-            setDocuments((prev) =>
-              prev.map((d) =>
-                d.id === doc.id ? { ...d, status: status.status as Document['status'] } : d
-              )
-            );
-          },
-          2000,
-          60
-        ).then((finalStatus) => {
-          // Refresh document to get full details
-          loadDocuments();
-        });
-      } catch (error) {
-        console.error('Failed to upload file:', file.name, error);
-      }
-    }
-
-    setIsUploading(false);
-  };
-
-  const handleDelete = async (id: string) => {
-    try {
-      await deleteDocument(id);
-      setDocuments((prev) => prev.filter((d) => d.id !== id));
-      setSelectedDocuments((prev) => {
-        const next = new Set(prev);
-        next.delete(id);
-        return next;
-      });
-    } catch (error) {
-      console.error('Failed to delete document:', error);
-    }
-  };
-
-  const handleSelectDocument = (id: string) => {
-    setSelectedDocuments((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
-      return next;
-    });
-  };
-
-  const handleSelectAll = () => {
-    const readyDocs = documents.filter((d) => d.status === 'ready');
-    if (selectedDocuments.size === readyDocs.length) {
-      setSelectedDocuments(new Set());
-    } else {
-      setSelectedDocuments(new Set(readyDocs.map((d) => d.id)));
-    }
-  };
-
-  // Chat handlers
-  const handleSendMessage = useCallback(
-    async (content: string) => {
-      if (selectedDocuments.size === 0) return;
-
-      setIsLoading(true);
-      setStreamingMessage('');
-
-      try {
-        // Create session if needed
-        let currentSessionId = sessionId;
-        if (!currentSessionId) {
-          const session = await createChatSession(
-            'New Chat',
-            Array.from(selectedDocuments)
-          );
-          currentSessionId = session.id;
-          setSessionId(currentSessionId);
-        }
-
-        // Add user message to UI
-        const userMessage: ChatMessage = {
-          id: uuidv4(),
-          session_id: currentSessionId,
-          role: 'user',
-          content,
-          sources: null,
-          created_at: new Date().toISOString(),
-        };
-        setMessages((prev) => [...prev, userMessage]);
-
-        // Stream response
-        let fullResponse = '';
-        let sources: SourceReference[] = [];
-
-        for await (const chunk of sendMessage(
-          currentSessionId,
-          content,
-          Array.from(selectedDocuments)
-        )) {
-          if (chunk.type === 'content') {
-            fullResponse += chunk.content || '';
-            setStreamingMessage(fullResponse);
-          } else if (chunk.type === 'sources') {
-            sources = chunk.sources || [];
-          }
-        }
-
-        // Add assistant message
-        const assistantMessage: ChatMessage = {
-          id: uuidv4(),
-          session_id: currentSessionId,
-          role: 'assistant',
-          content: fullResponse,
-          sources,
-          created_at: new Date().toISOString(),
-        };
-        setMessages((prev) => [...prev, assistantMessage]);
-      } catch (error) {
-        console.error('Failed to send message:', error);
-
-        // Add error message
-        const errorMessage: ChatMessage = {
-          id: uuidv4(),
-          session_id: sessionId || '',
-          role: 'assistant',
-          content: 'Sorry, there was an error processing your request. Please try again.',
-          sources: null,
-          created_at: new Date().toISOString(),
-        };
-        setMessages((prev) => [...prev, errorMessage]);
-      } finally {
-        setStreamingMessage(null);
-        setIsLoading(false);
-      }
-    },
-    [sessionId, selectedDocuments]
-  );
-
-  // Chat refresh handler
-  const handleRefreshChat = () => {
-    setSessionId(null);
-    setMessages([]);
-    setStreamingMessage(null);
-  };
-
-  // Studio handlers
-  const handleSummaryComplete = (summary: Summary) => {
-    setRecentSummaries((prev) => [summary, ...prev.slice(0, 9)]);
+  const handleOpenProject = (projectId: string) => {
+    router.push(`/project/${projectId}`);
   };
 
   return (
-    <main className="h-screen flex">
-      {/* Left Panel - Sources (25%) */}
-      <div className="w-1/4 min-w-[280px] max-w-[400px]">
-        <SourcePanel
-          documents={documents}
-          selectedDocuments={selectedDocuments}
-          onUpload={handleUpload}
-          onDelete={handleDelete}
-          onSelectDocument={handleSelectDocument}
-          onSelectAll={handleSelectAll}
-          isUploading={isUploading}
-        />
+    <main className="min-h-screen bg-gray-50">
+      {/* Header */}
+      <header className="bg-white border-b border-gray-200">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-3">
+              <div className="h-10 w-10 bg-primary-100 rounded-lg flex items-center justify-center">
+                <Sparkles className="h-6 w-6 text-primary-600" />
+              </div>
+              <div>
+                <h1 className="text-2xl font-bold text-gray-900">Document Q&A</h1>
+                <p className="text-sm text-gray-500">Chat with your documents using AI</p>
+              </div>
+            </div>
+            <button
+              onClick={() => setShowCreateModal(true)}
+              className="flex items-center space-x-2 px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors"
+            >
+              <Plus className="h-5 w-5" />
+              <span>New Project</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Content */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {isLoading ? (
+          <div className="flex items-center justify-center py-12">
+            <div className="flex items-center space-x-2 text-gray-500">
+              <svg className="animate-spin h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+              </svg>
+              <span>Loading projects...</span>
+            </div>
+          </div>
+        ) : projects.length === 0 ? (
+          <div className="text-center py-16">
+            <div className="h-16 w-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+              <FolderOpen className="h-8 w-8 text-gray-400" />
+            </div>
+            <h2 className="text-xl font-semibold text-gray-900 mb-2">No projects yet</h2>
+            <p className="text-gray-500 mb-6 max-w-md mx-auto">
+              Create your first project to start uploading documents and chatting with AI.
+            </p>
+            <button
+              onClick={() => setShowCreateModal(true)}
+              className="inline-flex items-center space-x-2 px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors"
+            >
+              <Plus className="h-5 w-5" />
+              <span>Create Project</span>
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="mb-6">
+              <h2 className="text-lg font-semibold text-gray-900">Your Projects</h2>
+              <p className="text-sm text-gray-500">{projects.length} project{projects.length !== 1 ? 's' : ''}</p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+              {projects.map((project) => (
+                <ProjectCard
+                  key={project.id}
+                  project={project}
+                  onClick={() => handleOpenProject(project.id)}
+                  onDelete={(e) => handleDeleteProject(e, project.id)}
+                />
+              ))}
+            </div>
+          </>
+        )}
       </div>
 
-      {/* Center Panel - Chat (50%) */}
-      <div className="flex-1 border-x border-gray-200">
-        <ChatPanel
-          messages={messages}
-          streamingMessage={streamingMessage}
-          selectedDocumentCount={selectedDocuments.size}
-          onSendMessage={handleSendMessage}
-          onRefresh={handleRefreshChat}
-          isLoading={isLoading}
-        />
-      </div>
-
-      {/* Right Panel - Studio (25%) */}
-      <div className="w-1/4 min-w-[280px] max-w-[400px]">
-        <StudioPanel
-          selectedDocumentIds={Array.from(selectedDocuments)}
-          selectedDocumentCount={selectedDocuments.size}
-          selectedDocumentNames={documents.filter(d => selectedDocuments.has(d.id)).map(d => d.original_name)}
-          recentSummaries={recentSummaries}
-          onSummaryComplete={handleSummaryComplete}
-        />
-      </div>
+      {/* Create Project Modal */}
+      <CreateProjectModal
+        isOpen={showCreateModal}
+        onClose={() => setShowCreateModal(false)}
+        onCreate={handleCreateProject}
+      />
     </main>
   );
 }

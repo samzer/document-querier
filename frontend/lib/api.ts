@@ -6,6 +6,8 @@ import {
   StreamChunk,
   SourceReference,
   SummaryProgress,
+  Project,
+  ProjectWithDocuments,
 } from '@/types';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api';
@@ -253,4 +255,68 @@ export async function pollDocumentStatus(
   }
 
   throw new Error('Document processing timed out');
+}
+
+// Project API
+export async function createProject(name: string, description?: string): Promise<Project> {
+  const response = await fetch(`${API_URL}/projects/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, description }),
+  });
+  return handleResponse<Project>(response);
+}
+
+export async function getProjects(): Promise<Project[]> {
+  const response = await fetch(`${API_URL}/projects/`);
+  return handleResponse<Project[]>(response);
+}
+
+export async function getProject(projectId: string): Promise<ProjectWithDocuments> {
+  const response = await fetch(`${API_URL}/projects/${projectId}`);
+  return handleResponse<ProjectWithDocuments>(response);
+}
+
+export async function updateProject(
+  projectId: string,
+  data: { name?: string; description?: string }
+): Promise<Project> {
+  const response = await fetch(`${API_URL}/projects/${projectId}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  return handleResponse<Project>(response);
+}
+
+export async function deleteProject(projectId: string): Promise<void> {
+  const response = await fetch(`${API_URL}/projects/${projectId}`, {
+    method: 'DELETE',
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ detail: 'Failed to delete' }));
+    throw new ApiError(response.status, error.detail);
+  }
+}
+
+export async function uploadDocumentToProject(projectId: string, file: File): Promise<Document> {
+  const formData = new FormData();
+  formData.append('file', file);
+
+  const response = await fetch(`${API_URL}/projects/${projectId}/documents`, {
+    method: 'POST',
+    body: formData,
+  });
+
+  return handleResponse<Document>(response);
+}
+
+export async function removeDocumentFromProject(projectId: string, documentId: string): Promise<void> {
+  const response = await fetch(`${API_URL}/projects/${projectId}/documents/${documentId}`, {
+    method: 'DELETE',
+  });
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ detail: 'Failed to remove document' }));
+    throw new ApiError(response.status, error.detail);
+  }
 }

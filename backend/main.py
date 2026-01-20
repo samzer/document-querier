@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
 
 from db.database import init_db
-from routers import documents, chat, actions
+from routers import documents, chat, actions, projects
 
 load_dotenv()
 
@@ -38,6 +38,7 @@ app.add_middleware(
 )
 
 # Include routers
+app.include_router(projects.router)
 app.include_router(documents.router)
 app.include_router(chat.router)
 app.include_router(actions.router)
