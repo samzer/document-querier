@@ -117,6 +117,7 @@ def chunk_text(text: str, chunk_size: int = CHUNK_SIZE, overlap: int = CHUNK_OVE
 
     current_chunk = ""
     current_page = 1
+    chunk_start_page = 1  # Track the page when chunk started
     chunk_index = 0
 
     for para in paragraphs:
@@ -124,8 +125,28 @@ def chunk_text(text: str, chunk_size: int = CHUNK_SIZE, overlap: int = CHUNK_OVE
         if para.startswith('[Page '):
             try:
                 page_str = para.split(']')[0].replace('[Page ', '')
-                current_page = int(page_str)
+                new_page = int(page_str)
+
+                # If we have content and page is changing, save current chunk first
+                if current_chunk.strip() and new_page != current_page:
+                    chunks.append(DocumentChunk(
+                        text=current_chunk.strip(),
+                        chunk_index=chunk_index,
+                        page_number=chunk_start_page
+                    ))
+                    chunk_index += 1
+
+                    # Keep overlap from the end of current chunk
+                    if overlap > 0:
+                        current_chunk = current_chunk[-overlap:]
+                    else:
+                        current_chunk = ""
+                    chunk_start_page = new_page
+
+                current_page = new_page
                 para = ']'.join(para.split(']')[1:]).strip()
+                if not para:
+                    continue
             except (ValueError, IndexError):
                 pass
 
@@ -134,7 +155,7 @@ def chunk_text(text: str, chunk_size: int = CHUNK_SIZE, overlap: int = CHUNK_OVE
             chunks.append(DocumentChunk(
                 text=current_chunk.strip(),
                 chunk_index=chunk_index,
-                page_number=current_page
+                page_number=chunk_start_page
             ))
             chunk_index += 1
 
@@ -143,18 +164,20 @@ def chunk_text(text: str, chunk_size: int = CHUNK_SIZE, overlap: int = CHUNK_OVE
                 current_chunk = current_chunk[-overlap:] + "\n\n" + para
             else:
                 current_chunk = para
+            chunk_start_page = current_page  # New chunk starts on current page
         else:
             if current_chunk:
                 current_chunk += "\n\n" + para
             else:
                 current_chunk = para
+                chunk_start_page = current_page  # Track when this chunk started
 
     # Don't forget the last chunk
     if current_chunk.strip():
         chunks.append(DocumentChunk(
             text=current_chunk.strip(),
             chunk_index=chunk_index,
-            page_number=current_page
+            page_number=chunk_start_page
         ))
 
     return chunks
