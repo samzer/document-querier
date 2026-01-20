@@ -146,6 +146,13 @@ export default function SourcePanel({
   const readyDocuments = documents.filter((d) => d.status === 'ready');
   const progressItems = Array.from(uploadProgress.values());
 
+  // Create a mapping of document ID to Doc number for selected documents
+  // Based on the order they appear in the documents list
+  const selectedDocIds = documents
+    .filter((d) => selectedDocuments.has(d.id))
+    .map((d) => d.id);
+  const docIdToNumber = new Map(selectedDocIds.map((id, idx) => [id, idx + 1]));
+
   return (
     <div className="h-full flex flex-col bg-white border-r border-gray-200">
       {/* Header */}
@@ -218,52 +225,64 @@ export default function SourcePanel({
 
                 {/* Document Items */}
                 <div className="divide-y divide-gray-100">
-                  {documents.map((doc) => (
-                    <div
-                      key={doc.id}
-                      className="px-4 py-3 hover:bg-gray-50 transition-colors"
-                    >
-                      <div className="flex items-start space-x-3">
-                        {doc.status === 'ready' && (
-                          <input
-                            type="checkbox"
-                            checked={selectedDocuments.has(doc.id)}
-                            onChange={() => onSelectDocument(doc.id)}
-                            className="mt-1 h-4 w-4 text-primary-600 rounded border-gray-300 focus:ring-primary-500"
-                          />
-                        )}
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center space-x-2">
-                            <FileText className="h-4 w-4 text-gray-400 flex-shrink-0" />
-                            <span
-                              className="text-sm font-medium text-gray-900 truncate"
-                              title={doc.original_name}
-                            >
-                              {doc.original_name}
-                            </span>
-                          </div>
-                          <div className="mt-1 flex items-center space-x-3">
-                            <StatusBadge status={doc.status} />
-                            <span className="text-xs text-gray-500">
-                              {formatFileSize(doc.file_size)}
-                            </span>
-                            {doc.page_count && (
-                              <span className="text-xs text-gray-500">
-                                {doc.page_count} pages
+                  {documents.map((doc) => {
+                    const docNumber = docIdToNumber.get(doc.id);
+                    const isSelected = selectedDocuments.has(doc.id);
+
+                    return (
+                      <div
+                        key={doc.id}
+                        className={`px-4 py-3 hover:bg-gray-50 transition-colors ${isSelected ? 'bg-primary-50/50' : ''}`}
+                      >
+                        <div className="flex items-start space-x-3">
+                          {doc.status === 'ready' && (
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => onSelectDocument(doc.id)}
+                              className="mt-1 h-4 w-4 text-primary-600 rounded border-gray-300 focus:ring-primary-500"
+                            />
+                          )}
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center space-x-2">
+                              {docNumber && (
+                                <span className="inline-flex items-center justify-center w-6 h-6 bg-primary-100 text-primary-700 font-semibold rounded text-xs flex-shrink-0">
+                                  {docNumber}
+                                </span>
+                              )}
+                              {!docNumber && (
+                                <FileText className="h-4 w-4 text-gray-400 flex-shrink-0" />
+                              )}
+                              <span
+                                className="text-sm font-medium text-gray-900 truncate"
+                                title={doc.original_name}
+                              >
+                                {doc.original_name}
                               </span>
-                            )}
+                            </div>
+                            <div className="mt-1 flex items-center space-x-3">
+                              <StatusBadge status={doc.status} />
+                              <span className="text-xs text-gray-500">
+                                {formatFileSize(doc.file_size)}
+                              </span>
+                              {doc.page_count && (
+                                <span className="text-xs text-gray-500">
+                                  {doc.page_count} pages
+                                </span>
+                              )}
+                            </div>
                           </div>
+                          <button
+                            onClick={() => onDelete(doc.id)}
+                            className="p-1 text-gray-400 hover:text-red-600 transition-colors"
+                            title="Delete document"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
                         </div>
-                        <button
-                          onClick={() => onDelete(doc.id)}
-                          className="p-1 text-gray-400 hover:text-red-600 transition-colors"
-                          title="Delete document"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </>
             ) : null}

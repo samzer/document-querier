@@ -176,10 +176,20 @@ export default function ProjectPage() {
     }
   };
 
+  // Get selected document IDs in the same order as they appear in the documents list
+  const getOrderedSelectedDocIds = useCallback(() => {
+    return documents
+      .filter((d) => selectedDocuments.has(d.id))
+      .map((d) => d.id);
+  }, [documents, selectedDocuments]);
+
   // Chat handlers
   const handleSendMessage = useCallback(
     async (content: string) => {
       if (selectedDocuments.size === 0) return;
+
+      // Get document IDs in display order for consistent Doc 1, Doc 2 numbering
+      const orderedDocIds = getOrderedSelectedDocIds();
 
       // Show user message immediately (optimistic)
       const tempMessageId = uuidv4();
@@ -200,7 +210,7 @@ export default function ProjectPage() {
         if (!currentSessionId) {
           const session = await createChatSession(
             project?.name || 'Chat',
-            Array.from(selectedDocuments)
+            orderedDocIds
           );
           currentSessionId = session.id;
           setSessionId(currentSessionId);
@@ -212,7 +222,7 @@ export default function ProjectPage() {
         for await (const chunk of sendMessage(
           currentSessionId,
           content,
-          Array.from(selectedDocuments)
+          orderedDocIds
         )) {
           if (chunk.type === 'status') {
             setStreamingStatus(chunk.status || null);
@@ -252,7 +262,7 @@ export default function ProjectPage() {
         setIsLoading(false);
       }
     },
-    [sessionId, selectedDocuments, project]
+    [sessionId, selectedDocuments, project, getOrderedSelectedDocIds]
   );
 
   // Chat refresh handler
@@ -333,7 +343,7 @@ export default function ProjectPage() {
         {/* Right Panel - Studio (25%) */}
         <div className="w-1/4 min-w-[280px] max-w-[400px]">
           <StudioPanel
-            selectedDocumentIds={Array.from(selectedDocuments)}
+            selectedDocumentIds={getOrderedSelectedDocIds()}
             selectedDocumentCount={selectedDocuments.size}
             selectedDocumentNames={documents.filter(d => selectedDocuments.has(d.id)).map(d => d.original_name)}
             recentSummaries={recentSummaries}

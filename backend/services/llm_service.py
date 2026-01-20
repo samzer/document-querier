@@ -108,16 +108,26 @@ Format your response with:
 """
 
 
-def build_context_from_chunks(chunks: List[dict]) -> Tuple[str, dict]:
+def build_context_from_chunks(chunks: List[dict], document_ids_order: List[str] = None) -> Tuple[str, dict]:
     """Build context string from retrieved chunks, grouped by document.
+
+    Args:
+        chunks: List of chunk dictionaries with metadata
+        document_ids_order: Optional list of document IDs in the order they should be numbered.
+                          If provided, Doc 1, Doc 2 etc. will match this order.
 
     Returns:
         Tuple of (context_string, doc_id_mapping) where doc_id_mapping maps
         document_id to a simple numeric ID (1, 2, 3, etc.)
     """
+    # Create mapping from document_id to simple_id based on provided order
+    doc_id_to_simple_id = {}
+    if document_ids_order:
+        for idx, doc_id in enumerate(document_ids_order):
+            doc_id_to_simple_id[doc_id] = idx + 1
+
     # Group chunks by document
     doc_groups = {}
-    doc_id_to_simple_id = {}
 
     for chunk in chunks:
         metadata = chunk.get('metadata', {})
@@ -126,11 +136,13 @@ def build_context_from_chunks(chunks: List[dict]) -> Tuple[str, dict]:
         page_num = metadata.get('page_number', 'N/A')
 
         if doc_id not in doc_groups:
-            simple_id = len(doc_groups) + 1
-            doc_id_to_simple_id[doc_id] = simple_id
+            # If no order provided, assign IDs as we encounter them
+            if doc_id not in doc_id_to_simple_id:
+                doc_id_to_simple_id[doc_id] = len(doc_id_to_simple_id) + 1
+
             doc_groups[doc_id] = {
                 'name': doc_name,
-                'simple_id': simple_id,
+                'simple_id': doc_id_to_simple_id[doc_id],
                 'excerpts': []
             }
 
@@ -139,9 +151,11 @@ def build_context_from_chunks(chunks: List[dict]) -> Tuple[str, dict]:
             'text': chunk['text']
         })
 
-    # Build context string grouped by document
+    # Build context string grouped by document, sorted by simple_id
+    sorted_docs = sorted(doc_groups.items(), key=lambda x: x[1]['simple_id'])
+
     context_parts = []
-    for doc_id, doc_info in doc_groups.items():
+    for doc_id, doc_info in sorted_docs:
         doc_section = f"[Doc {doc_info['simple_id']}] {doc_info['name']}\n"
         doc_section += "=" * 50 + "\n"
 
@@ -258,8 +272,8 @@ async def generate_chat_response(
             []
         )
 
-    # Build context
-    context, doc_id_mapping = build_context_from_chunks(chunks)
+    # Build context (pass document_ids to maintain consistent ordering)
+    context, doc_id_mapping = build_context_from_chunks(chunks, document_ids)
 
     # Build messages
     messages = [{"role": "system", "content": SYSTEM_PROMPT}]
@@ -337,7 +351,7 @@ When answering:
     else:
         # Use semantic search for regular queries
         chunks = search_documents(query, document_ids, top_k)
-        context, doc_id_mapping = build_context_from_chunks(chunks)
+        context, doc_id_mapping = build_context_from_chunks(chunks, document_ids)
         messages = [{"role": "system", "content": SYSTEM_PROMPT}]
 
     # For counting queries, we don't have doc_id_mapping
