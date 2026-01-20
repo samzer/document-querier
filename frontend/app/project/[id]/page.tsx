@@ -37,6 +37,7 @@ export default function ProjectPage() {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [streamingMessage, setStreamingMessage] = useState<string | null>(null);
+  const [streamingStatus, setStreamingStatus] = useState<'searching' | 'generating' | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
   // Studio state
@@ -213,7 +214,10 @@ export default function ProjectPage() {
           content,
           Array.from(selectedDocuments)
         )) {
-          if (chunk.type === 'content') {
+          if (chunk.type === 'status') {
+            setStreamingStatus(chunk.status || null);
+          } else if (chunk.type === 'content') {
+            setStreamingStatus(null); // Clear status once content starts
             fullResponse += chunk.content || '';
             setStreamingMessage(fullResponse);
           } else if (chunk.type === 'sources') {
@@ -244,6 +248,7 @@ export default function ProjectPage() {
         setMessages((prev) => [...prev, errorMessage]);
       } finally {
         setStreamingMessage(null);
+        setStreamingStatus(null);
         setIsLoading(false);
       }
     },
@@ -255,6 +260,7 @@ export default function ProjectPage() {
     setSessionId(null);
     setMessages([]);
     setStreamingMessage(null);
+    setStreamingStatus(null);
   };
 
   // Studio handlers
@@ -316,6 +322,7 @@ export default function ProjectPage() {
           <ChatPanel
             messages={messages}
             streamingMessage={streamingMessage}
+            streamingStatus={streamingStatus}
             selectedDocumentCount={selectedDocuments.size}
             onSendMessage={handleSendMessage}
             onRefresh={handleRefreshChat}

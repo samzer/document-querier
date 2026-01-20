@@ -8,6 +8,7 @@ import { ChatMessage as ChatMessageType, SourceReference } from '@/types';
 interface ChatMessageProps {
   message: ChatMessageType;
   isStreaming?: boolean;
+  streamingStatus?: 'searching' | 'generating' | null;
 }
 
 function SourceCitation({
@@ -58,9 +59,20 @@ function SourceCitation({
   );
 }
 
-export default function ChatMessage({ message, isStreaming }: ChatMessageProps) {
+export default function ChatMessage({ message, isStreaming, streamingStatus }: ChatMessageProps) {
   const [sourcesExpanded, setSourcesExpanded] = useState(false);
   const isUser = message.role === 'user';
+
+  const getStatusMessage = () => {
+    switch (streamingStatus) {
+      case 'searching':
+        return 'Searching documents...';
+      case 'generating':
+        return 'Generating response...';
+      default:
+        return null;
+    }
+  };
 
   return (
     <div
@@ -81,13 +93,25 @@ export default function ChatMessage({ message, isStreaming }: ChatMessageProps) 
           {isUser ? 'You' : 'Assistant'}
         </div>
         <div className="text-sm text-gray-700 prose prose-sm max-w-none prose-p:my-2 prose-ul:my-2 prose-ol:my-2 prose-li:my-0 prose-headings:my-3 prose-strong:text-gray-900">
-          <ReactMarkdown>{message.content}</ReactMarkdown>
-          {isStreaming && (
-            <span className="inline-flex ml-1">
-              <span className="typing-dot h-1.5 w-1.5 bg-gray-400 rounded-full mr-0.5" />
-              <span className="typing-dot h-1.5 w-1.5 bg-gray-400 rounded-full mr-0.5" />
-              <span className="typing-dot h-1.5 w-1.5 bg-gray-400 rounded-full" />
+          {streamingStatus && !message.content ? (
+            <span className="text-gray-500 italic flex items-center">
+              <svg className="animate-spin h-4 w-4 mr-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+              </svg>
+              {getStatusMessage()}
             </span>
+          ) : (
+            <>
+              <ReactMarkdown>{message.content}</ReactMarkdown>
+              {isStreaming && (
+                <span className="inline-flex ml-1">
+                  <span className="typing-dot h-1.5 w-1.5 bg-gray-400 rounded-full mr-0.5" />
+                  <span className="typing-dot h-1.5 w-1.5 bg-gray-400 rounded-full mr-0.5" />
+                  <span className="typing-dot h-1.5 w-1.5 bg-gray-400 rounded-full" />
+                </span>
+              )}
+            </>
           )}
         </div>
 

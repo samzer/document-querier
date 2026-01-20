@@ -49,9 +49,10 @@ export interface Summary {
 }
 
 export interface StreamChunk {
-  type: 'content' | 'sources' | 'done';
+  type: 'content' | 'sources' | 'done' | 'status';
   content?: string;
   sources?: SourceReference[];
+  status?: 'searching' | 'generating';
 }
 
 export interface SummaryProgress {

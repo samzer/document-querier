@@ -1,7 +1,7 @@
 import os
 import json
 from typing import List, AsyncGenerator, Optional, Tuple
-from openai import OpenAI
+from openai import OpenAI, AsyncOpenAI
 from dotenv import load_dotenv
 
 from services.embedding_service import search_documents, full_text_search
@@ -11,6 +11,7 @@ load_dotenv()
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 
 client = OpenAI(api_key=OPENAI_API_KEY)
+async_client = AsyncOpenAI(api_key=OPENAI_API_KEY)
 
 
 def detect_counting_query(query: str, conversation_history: Optional[List[dict]] = None) -> Optional[str]:
@@ -248,6 +249,9 @@ async def generate_streaming_response(
     Yields:
         JSON strings containing either content chunks or source information
     """
+    # Send searching status
+    yield json.dumps({"type": "status", "status": "searching"})
+
     # Check if this is a counting query
     entity = detect_counting_query(query, conversation_history)
 
@@ -303,8 +307,11 @@ Question: {query}"""
 
     messages.append({"role": "user", "content": user_message})
 
-    # Generate streaming response
-    stream = client.chat.completions.create(
+    # Send generating status
+    yield json.dumps({"type": "status", "status": "generating"})
+
+    # Generate streaming response using async client
+    stream = await async_client.chat.completions.create(
         model="gpt-4o",
         messages=messages,
         temperature=0.7,
@@ -312,7 +319,7 @@ Question: {query}"""
         stream=True
     )
 
-    for chunk in stream:
+    async for chunk in stream:
         if chunk.choices[0].delta.content:
             yield json.dumps({
                 "type": "content",

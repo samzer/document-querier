@@ -8,6 +8,7 @@ import ChatMessage from './ChatMessage';
 interface ChatPanelProps {
   messages: ChatMessageType[];
   streamingMessage: string | null;
+  streamingStatus: 'searching' | 'generating' | null;
   selectedDocumentCount: number;
   onSendMessage: (content: string) => void;
   onRefresh: () => void;
@@ -24,6 +25,7 @@ const SUGGESTED_PROMPTS = [
 export default function ChatPanel({
   messages,
   streamingMessage,
+  streamingStatus,
   selectedDocumentCount,
   onSendMessage,
   onRefresh,
@@ -137,17 +139,18 @@ export default function ChatPanel({
             ))}
 
             {/* Streaming message */}
-            {streamingMessage !== null && (
+            {(streamingMessage !== null || streamingStatus) && (
               <ChatMessage
                 message={{
                   id: 'streaming',
                   session_id: '',
                   role: 'assistant',
-                  content: streamingMessage,
+                  content: streamingMessage || '',
                   sources: null,
                   created_at: new Date().toISOString(),
                 }}
                 isStreaming={true}
+                streamingStatus={streamingStatus}
               />
             )}
 
