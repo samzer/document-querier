@@ -93,7 +93,7 @@ export default function ChatPanel({
 
       {/* Messages Area */}
       <div className="flex-1 overflow-y-auto">
-        {messages.length === 0 && !streamingMessage ? (
+        {messages.length === 0 && !streamingMessage && !isLoading ? (
           <div className="h-full flex flex-col items-center justify-center p-6">
             <MessageSquare className="h-12 w-12 text-gray-300 mb-4" />
             <h3 className="text-lg font-medium text-gray-900 mb-2">
@@ -111,13 +111,24 @@ export default function ChatPanel({
                   <button
                     key={index}
                     onClick={() => onSendMessage(prompt)}
-                    className="text-left p-3 text-sm text-gray-700 bg-gray-50 hover:bg-gray-100 rounded-lg border border-gray-200 transition-colors"
+                    disabled={isLoading}
+                    className="text-left p-3 text-sm text-gray-700 bg-gray-50 hover:bg-gray-100 rounded-lg border border-gray-200 transition-colors disabled:opacity-50"
                   >
                     {prompt}
                   </button>
                 ))}
               </div>
             )}
+          </div>
+        ) : messages.length === 0 && isLoading ? (
+          <div className="h-full flex flex-col items-center justify-center p-6">
+            <div className="flex items-center space-x-2 text-gray-500">
+              <svg className="animate-spin h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+              </svg>
+              <span>Starting conversation...</span>
+            </div>
           </div>
         ) : (
           <div className="divide-y divide-gray-100">
