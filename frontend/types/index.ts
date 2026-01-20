@@ -35,8 +35,11 @@ export interface ChatMessage {
 
 export interface ChatSession {
   id: string;
+  project_id: string | null;
   created_at: string;
   title: string | null;
+  message_count?: number;
+  preview?: string | null;
   messages?: ChatMessage[];
   documents?: Document[];
 }

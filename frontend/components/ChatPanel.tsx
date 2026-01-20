@@ -1,8 +1,8 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
-import { Send, FileText, MessageSquare, RefreshCw } from 'lucide-react';
-import { ChatMessage as ChatMessageType } from '@/types';
+import { Send, FileText, MessageSquare, RefreshCw, History, ChevronDown } from 'lucide-react';
+import { ChatMessage as ChatMessageType, ChatSession } from '@/types';
 import ChatMessage from './ChatMessage';
 
 interface ChatPanelProps {
@@ -13,6 +13,9 @@ interface ChatPanelProps {
   onSendMessage: (content: string) => void;
   onRefresh: () => void;
   isLoading: boolean;
+  chatSessions?: ChatSession[];
+  currentSessionId?: string | null;
+  onSelectSession?: (sessionId: string) => void;
 }
 
 const SUGGESTED_PROMPTS = [
@@ -22,6 +25,17 @@ const SUGGESTED_PROMPTS = [
   'Are there any contradictions between the documents?',
 ];
 
+function formatDate(dateString: string): string {
+  const date = new Date(dateString);
+  const now = new Date();
+  const diffDays = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24));
+
+  if (diffDays === 0) return 'Today';
+  if (diffDays === 1) return 'Yesterday';
+  if (diffDays < 7) return `${diffDays} days ago`;
+  return date.toLocaleDateString();
+}
+
 export default function ChatPanel({
   messages,
   streamingMessage,
@@ -30,10 +44,26 @@ export default function ChatPanel({
   onSendMessage,
   onRefresh,
   isLoading,
+  chatSessions = [],
+  currentSessionId,
+  onSelectSession,
 }: ChatPanelProps) {
   const [inputValue, setInputValue] = useState('');
+  const [showHistory, setShowHistory] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const historyRef = useRef<HTMLDivElement>(null);
+
+  // Close history dropdown when clicking outside
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (historyRef.current && !historyRef.current.contains(event.target as Node)) {
+        setShowHistory(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   // Auto-scroll to bottom when new messages arrive
   useEffect(() => {
@@ -79,6 +109,55 @@ export default function ChatPanel({
                 <span>{selectedDocumentCount} document{selectedDocumentCount !== 1 ? 's' : ''} selected</span>
               </div>
             )}
+
+            {/* Chat History Dropdown */}
+            {chatSessions.length > 0 && (
+              <div className="relative" ref={historyRef}>
+                <button
+                  onClick={() => setShowHistory(!showHistory)}
+                  className="flex items-center space-x-1 px-3 py-1.5 text-sm text-gray-600 hover:text-gray-800 hover:bg-gray-100 rounded-lg transition-colors"
+                >
+                  <History className="h-4 w-4" />
+                  <span>History</span>
+                  <ChevronDown className={`h-3 w-3 transition-transform ${showHistory ? 'rotate-180' : ''}`} />
+                </button>
+
+                {showHistory && (
+                  <div className="absolute right-0 top-full mt-1 w-80 bg-white rounded-lg shadow-lg border border-gray-200 z-50 max-h-96 overflow-y-auto">
+                    <div className="p-2">
+                      <div className="text-xs font-medium text-gray-500 px-2 py-1 mb-1">
+                        Previous Conversations
+                      </div>
+                      {chatSessions.map((session) => (
+                        <button
+                          key={session.id}
+                          onClick={() => {
+                            onSelectSession?.(session.id);
+                            setShowHistory(false);
+                          }}
+                          className={`w-full text-left px-3 py-2 rounded-md hover:bg-gray-100 transition-colors ${
+                            session.id === currentSessionId ? 'bg-primary-50 border-l-2 border-primary-500' : ''
+                          }`}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="text-sm font-medium text-gray-900 truncate flex-1">
+                              {session.preview || session.title || 'Untitled chat'}
+                            </span>
+                            <span className="text-xs text-gray-400 ml-2 flex-shrink-0">
+                              {formatDate(session.created_at)}
+                            </span>
+                          </div>
+                          <div className="text-xs text-gray-500 mt-0.5">
+                            {session.message_count} message{session.message_count !== 1 ? 's' : ''}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             {messages.length > 0 && (
               <button
                 onClick={onRefresh}

@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { v4 as uuidv4 } from 'uuid';
 import { ArrowLeft } from 'lucide-react';
-import { Document, ChatMessage, Summary, SourceReference, ProjectWithDocuments } from '@/types';
+import { Document, ChatMessage, ChatSession, Summary, SourceReference, ProjectWithDocuments } from '@/types';
 import SourcePanel from '@/components/SourcePanel';
 import ChatPanel from '@/components/ChatPanel';
 import StudioPanel from '@/components/StudioPanel';
@@ -13,6 +13,8 @@ import {
   uploadDocumentToProjectWithProgress,
   removeDocumentFromProject,
   createChatSession,
+  getChatSession,
+  getProjectSessions,
   sendMessage,
   getAllSummaries,
   UploadProgress,
@@ -35,6 +37,7 @@ export default function ProjectPage() {
 
   // Chat state
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [chatSessions, setChatSessions] = useState<ChatSession[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [streamingMessage, setStreamingMessage] = useState<string | null>(null);
   const [streamingStatus, setStreamingStatus] = useState<'searching' | 'generating' | null>(null);
@@ -48,6 +51,7 @@ export default function ProjectPage() {
     if (projectId) {
       loadProject();
       loadSummaries();
+      loadChatSessions();
     }
   }, [projectId]);
 
@@ -71,6 +75,25 @@ export default function ProjectPage() {
       setRecentSummaries(summaries);
     } catch (error) {
       console.error('Failed to load summaries:', error);
+    }
+  };
+
+  const loadChatSessions = async () => {
+    try {
+      const sessions = await getProjectSessions(projectId);
+      setChatSessions(sessions);
+    } catch (error) {
+      console.error('Failed to load chat sessions:', error);
+    }
+  };
+
+  const loadSession = async (sessionIdToLoad: string) => {
+    try {
+      const session = await getChatSession(sessionIdToLoad);
+      setSessionId(session.id);
+      setMessages(session.messages || []);
+    } catch (error) {
+      console.error('Failed to load session:', error);
     }
   };
 
@@ -210,10 +233,13 @@ export default function ProjectPage() {
         if (!currentSessionId) {
           const session = await createChatSession(
             project?.name || 'Chat',
-            orderedDocIds
+            orderedDocIds,
+            projectId
           );
           currentSessionId = session.id;
           setSessionId(currentSessionId);
+          // Refresh sessions list
+          loadChatSessions();
         }
 
         let fullResponse = '';
@@ -337,6 +363,9 @@ export default function ProjectPage() {
             onSendMessage={handleSendMessage}
             onRefresh={handleRefreshChat}
             isLoading={isLoading}
+            chatSessions={chatSessions}
+            currentSessionId={sessionId}
+            onSelectSession={loadSession}
           />
         </div>
 

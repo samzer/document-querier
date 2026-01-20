@@ -33,6 +33,7 @@ class Project(Base):
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     documents = relationship("Document", secondary=project_documents, back_populates="projects")
+    chat_sessions = relationship("ChatSession", back_populates="project", cascade="all, delete-orphan")
 
 
 class Document(Base):
@@ -57,9 +58,11 @@ class ChatSession(Base):
     __tablename__ = 'chat_sessions'
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id = Column(UUID(as_uuid=True), ForeignKey('projects.id', ondelete='CASCADE'), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     title = Column(String(255), nullable=True)
 
+    project = relationship("Project", back_populates="chat_sessions")
     messages = relationship("ChatMessage", back_populates="session", cascade="all, delete-orphan")
     documents = relationship("Document", secondary=session_documents, back_populates="sessions")
 

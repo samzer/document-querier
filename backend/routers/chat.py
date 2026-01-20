@@ -28,7 +28,8 @@ async def create_chat_session(
 ):
     """Create a new chat session."""
     session = ChatSession(
-        title=session_data.title or "New Chat"
+        title=session_data.title or "New Chat",
+        project_id=session_data.project_id
     )
 
     db.add(session)
@@ -56,7 +57,49 @@ async def create_chat_session(
         await db.commit()
         await db.refresh(session)
 
-    return session
+    return ChatSessionResponse(
+        id=session.id,
+        project_id=session.project_id,
+        created_at=session.created_at,
+        title=session.title,
+        message_count=0,
+        preview=None
+    )
+
+
+@router.get("/sessions/project/{project_id}", response_model=List[ChatSessionResponse])
+async def get_project_sessions(
+    project_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db)
+):
+    """Get all chat sessions for a project."""
+    result = await db.execute(
+        select(ChatSession)
+        .options(selectinload(ChatSession.messages))
+        .where(ChatSession.project_id == project_id)
+        .order_by(ChatSession.created_at.desc())
+    )
+    sessions = result.scalars().all()
+
+    response = []
+    for session in sessions:
+        # Get first user message as preview
+        preview = None
+        for msg in session.messages:
+            if msg.role == 'user':
+                preview = msg.content[:100] + "..." if len(msg.content) > 100 else msg.content
+                break
+
+        response.append(ChatSessionResponse(
+            id=session.id,
+            project_id=session.project_id,
+            created_at=session.created_at,
+            title=session.title,
+            message_count=len(session.messages),
+            preview=preview
+        ))
+
+    return response
 
 
 @router.get("/sessions/{session_id}", response_model=ChatSessionWithMessages)

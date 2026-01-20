@@ -69,12 +69,13 @@ export async function deleteDocument(id: string): Promise<void> {
 // Chat API
 export async function createChatSession(
   title?: string,
-  documentIds?: string[]
+  documentIds?: string[],
+  projectId?: string
 ): Promise<ChatSession> {
   const response = await fetch(`${API_URL}/chat/sessions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title, document_ids: documentIds }),
+    body: JSON.stringify({ title, document_ids: documentIds, project_id: projectId }),
   });
 
   return handleResponse<ChatSession>(response);
@@ -83,6 +84,11 @@ export async function createChatSession(
 export async function getChatSession(sessionId: string): Promise<ChatSession> {
   const response = await fetch(`${API_URL}/chat/sessions/${sessionId}`);
   return handleResponse<ChatSession>(response);
+}
+
+export async function getProjectSessions(projectId: string): Promise<ChatSession[]> {
+  const response = await fetch(`${API_URL}/chat/sessions/project/${projectId}`);
+  return handleResponse<ChatSession[]>(response);
 }
 
 export async function addDocumentsToSession(

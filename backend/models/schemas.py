@@ -38,12 +38,16 @@ class DocumentStatusResponse(BaseModel):
 class ChatSessionCreate(BaseModel):
     title: Optional[str] = None
     document_ids: Optional[List[UUID]] = None
+    project_id: Optional[UUID] = None
 
 
 class ChatSessionResponse(BaseModel):
     id: UUID
+    project_id: Optional[UUID] = None
     created_at: datetime
     title: Optional[str] = None
+    message_count: int = 0
+    preview: Optional[str] = None  # First user message preview
 
     class Config:
         from_attributes = True
