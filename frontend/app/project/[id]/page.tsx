@@ -42,6 +42,7 @@ export default function ProjectPage() {
   const [streamingMessage, setStreamingMessage] = useState<string | null>(null);
   const [streamingStatus, setStreamingStatus] = useState<'searching' | 'generating' | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [isLoadingSession, setIsLoadingSession] = useState(false);
 
   // Studio state
   const [recentSummaries, setRecentSummaries] = useState<Summary[]>([]);
@@ -88,12 +89,18 @@ export default function ProjectPage() {
   };
 
   const loadSession = async (sessionIdToLoad: string) => {
+    // Set session ID immediately for UI feedback
+    setSessionId(sessionIdToLoad);
+    setMessages([]);
+    setIsLoadingSession(true);
+
     try {
       const session = await getChatSession(sessionIdToLoad);
-      setSessionId(session.id);
       setMessages(session.messages || []);
     } catch (error) {
       console.error('Failed to load session:', error);
+    } finally {
+      setIsLoadingSession(false);
     }
   };
 
@@ -270,6 +277,15 @@ export default function ProjectPage() {
           created_at: new Date().toISOString(),
         };
         setMessages((prev) => [...prev, assistantMessage]);
+
+        // Update message count in sessions list
+        setChatSessions((prev) =>
+          prev.map((s) =>
+            s.id === currentSessionId
+              ? { ...s, message_count: (s.message_count || 0) + 2, preview: content }
+              : s
+          )
+        );
       } catch (error) {
         console.error('Failed to send message:', error);
 
@@ -363,6 +379,7 @@ export default function ProjectPage() {
             onSendMessage={handleSendMessage}
             onRefresh={handleRefreshChat}
             isLoading={isLoading}
+            isLoadingSession={isLoadingSession}
             chatSessions={chatSessions}
             currentSessionId={sessionId}
             onSelectSession={loadSession}
