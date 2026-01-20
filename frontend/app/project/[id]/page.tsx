@@ -105,16 +105,23 @@ export default function ProjectPage() {
   };
 
   const handleDelete = async (id: string) => {
+    // Optimistic update - remove from UI immediately
+    const deletedDoc = documents.find((d) => d.id === id);
+    setDocuments((prev) => prev.filter((d) => d.id !== id));
+    setSelectedDocuments((prev) => {
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+
     try {
       await removeDocumentFromProject(projectId, id);
-      setDocuments((prev) => prev.filter((d) => d.id !== id));
-      setSelectedDocuments((prev) => {
-        const next = new Set(prev);
-        next.delete(id);
-        return next;
-      });
     } catch (error) {
+      // Restore document if API call fails
       console.error('Failed to delete document:', error);
+      if (deletedDoc) {
+        setDocuments((prev) => [...prev, deletedDoc]);
+      }
     }
   };
 
