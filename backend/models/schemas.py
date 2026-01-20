@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import Optional, List, Any
+from typing import Optional, List, Any, Union
 from datetime import datetime
 from uuid import UUID
 
@@ -55,9 +55,10 @@ class ChatSessionResponse(BaseModel):
 
 # Chat message schemas
 class SourceReference(BaseModel):
+    source_id: Optional[int] = None
     document_id: str
     document_name: str
-    page_number: Optional[int] = None
+    page_number: Optional[Union[int, str]] = None
     chunk_text: str
 
 
