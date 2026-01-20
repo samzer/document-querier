@@ -10,12 +10,12 @@ import ChatPanel from '@/components/ChatPanel';
 import StudioPanel from '@/components/StudioPanel';
 import {
   getProject,
-  uploadDocumentToProject,
+  uploadDocumentToProjectWithProgress,
   removeDocumentFromProject,
   createChatSession,
   sendMessage,
-  pollDocumentStatus,
   getAllSummaries,
+  UploadProgress,
 } from '@/lib/api';
 
 export default function ProjectPage() {
@@ -31,6 +31,7 @@ export default function ProjectPage() {
   const [documents, setDocuments] = useState<Document[]>([]);
   const [selectedDocuments, setSelectedDocuments] = useState<Set<string>>(new Set());
   const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<Map<string, UploadProgress>>(new Map());
 
   // Chat state
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -77,27 +78,55 @@ export default function ProjectPage() {
     setIsUploading(true);
 
     for (const file of files) {
-      try {
-        const doc = await uploadDocumentToProject(projectId, file);
-        setDocuments((prev) => [doc, ...prev]);
-
-        // Poll for processing status
-        pollDocumentStatus(
-          doc.id,
-          (status) => {
-            setDocuments((prev) =>
-              prev.map((d) =>
-                d.id === doc.id ? { ...d, status: status.status as Document['status'] } : d
-              )
-            );
-          },
-          2000,
-          60
-        ).then(() => {
-          loadProject();
+      // Initialize progress tracking for this file
+      setUploadProgress((prev) => {
+        const next = new Map(prev);
+        next.set(file.name, {
+          phase: 'uploading',
+          uploadProgress: 0,
+          fileName: file.name,
         });
+        return next;
+      });
+
+      try {
+        const doc = await uploadDocumentToProjectWithProgress(
+          projectId,
+          file,
+          (progress) => {
+            setUploadProgress((prev) => {
+              const next = new Map(prev);
+              next.set(file.name, progress);
+              return next;
+            });
+
+            // Remove from progress after complete, with a short delay to show success
+            if (progress.phase === 'complete') {
+              setTimeout(() => {
+                setUploadProgress((p) => {
+                  const n = new Map(p);
+                  n.delete(file.name);
+                  return n;
+                });
+              }, 1500);
+            }
+          }
+        );
+
+        // Add document to list (it's already processed by the backend)
+        setDocuments((prev) => [doc, ...prev]);
       } catch (error) {
         console.error('Failed to upload file:', file.name, error);
+        setUploadProgress((prev) => {
+          const next = new Map(prev);
+          next.set(file.name, {
+            phase: 'error',
+            uploadProgress: 0,
+            fileName: file.name,
+            error: error instanceof Error ? error.message : 'Upload failed',
+          });
+          return next;
+        });
       }
     }
 
@@ -277,6 +306,7 @@ export default function ProjectPage() {
             onSelectDocument={handleSelectDocument}
             onSelectAll={handleSelectAll}
             isUploading={isUploading}
+            uploadProgress={uploadProgress}
           />
         </div>
 

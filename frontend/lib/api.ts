@@ -311,6 +311,84 @@ export async function uploadDocumentToProject(projectId: string, file: File): Pr
   return handleResponse<Document>(response);
 }
 
+export interface UploadProgress {
+  phase: 'uploading' | 'processing' | 'complete' | 'error';
+  uploadProgress: number; // 0-100
+  fileName: string;
+  error?: string;
+}
+
+export function uploadDocumentToProjectWithProgress(
+  projectId: string,
+  file: File,
+  onProgress: (progress: UploadProgress) => void
+): Promise<Document> {
+  return new Promise((resolve, reject) => {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const xhr = new XMLHttpRequest();
+    let uploadComplete = false;
+
+    xhr.upload.addEventListener('progress', (event) => {
+      if (event.lengthComputable) {
+        const percentComplete = Math.round((event.loaded / event.total) * 100);
+        onProgress({
+          phase: 'uploading',
+          uploadProgress: percentComplete,
+          fileName: file.name,
+        });
+      }
+    });
+
+    xhr.upload.addEventListener('load', () => {
+      // Upload finished, now waiting for server to process
+      uploadComplete = true;
+      onProgress({
+        phase: 'processing',
+        uploadProgress: 100,
+        fileName: file.name,
+      });
+    });
+
+    xhr.addEventListener('load', () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          const doc = JSON.parse(xhr.responseText) as Document;
+          // Server finished processing, mark as complete
+          onProgress({
+            phase: 'complete',
+            uploadProgress: 100,
+            fileName: file.name,
+          });
+          resolve(doc);
+        } catch {
+          const error = 'Failed to parse response';
+          onProgress({ phase: 'error', uploadProgress: 100, fileName: file.name, error });
+          reject(new Error(error));
+        }
+      } else {
+        let error = 'Upload failed';
+        try {
+          const errorData = JSON.parse(xhr.responseText);
+          error = errorData.detail || error;
+        } catch {}
+        onProgress({ phase: 'error', uploadProgress: 100, fileName: file.name, error });
+        reject(new ApiError(xhr.status, error));
+      }
+    });
+
+    xhr.addEventListener('error', () => {
+      const error = 'Network error';
+      onProgress({ phase: 'error', uploadProgress: 0, fileName: file.name, error });
+      reject(new Error(error));
+    });
+
+    xhr.open('POST', `${API_URL}/projects/${projectId}/documents`);
+    xhr.send(formData);
+  });
+}
+
 export async function removeDocumentFromProject(projectId: string, documentId: string): Promise<void> {
   const response = await fetch(`${API_URL}/projects/${projectId}/documents/${documentId}`, {
     method: 'DELETE',

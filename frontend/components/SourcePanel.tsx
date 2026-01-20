@@ -9,8 +9,11 @@ import {
   AlertCircle,
   ChevronDown,
   ChevronUp,
+  Upload,
+  Database,
 } from 'lucide-react';
 import { Document } from '@/types';
+import { UploadProgress } from '@/lib/api';
 import DocumentUploader from './DocumentUploader';
 
 interface SourcePanelProps {
@@ -21,6 +24,7 @@ interface SourcePanelProps {
   onSelectDocument: (id: string) => void;
   onSelectAll: () => void;
   isUploading: boolean;
+  uploadProgress: Map<string, UploadProgress>;
 }
 
 function formatFileSize(bytes: number): string {
@@ -55,6 +59,78 @@ function StatusBadge({ status }: { status: Document['status'] }) {
   }
 }
 
+function UploadProgressItem({ progress }: { progress: UploadProgress }) {
+  const getPhaseInfo = () => {
+    switch (progress.phase) {
+      case 'uploading':
+        return {
+          icon: <Upload className="h-3 w-3 animate-pulse" />,
+          label: 'Uploading',
+          color: 'bg-blue-500',
+        };
+      case 'processing':
+        return {
+          icon: <Database className="h-3 w-3 animate-pulse" />,
+          label: 'Processing',
+          color: 'bg-yellow-500',
+        };
+      case 'complete':
+        return {
+          icon: <Check className="h-3 w-3" />,
+          label: 'Complete',
+          color: 'bg-green-500',
+        };
+      case 'error':
+        return {
+          icon: <AlertCircle className="h-3 w-3" />,
+          label: 'Error',
+          color: 'bg-red-500',
+        };
+    }
+  };
+
+  const phaseInfo = getPhaseInfo();
+  const showProgress = progress.phase === 'uploading';
+
+  return (
+    <div className="px-4 py-3 bg-gray-50 border-b border-gray-100">
+      <div className="flex items-center space-x-3">
+        <div className="flex-shrink-0">
+          <FileText className="h-4 w-4 text-gray-400" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-medium text-gray-900 truncate">
+            {progress.fileName}
+          </p>
+          <div className="mt-1 flex items-center space-x-2">
+            <span className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-full text-white ${phaseInfo.color}`}>
+              {phaseInfo.icon}
+              <span className="ml-1">{phaseInfo.label}</span>
+              {showProgress && <span className="ml-1">{progress.uploadProgress}%</span>}
+            </span>
+          </div>
+          {showProgress && (
+            <div className="mt-2 w-full bg-gray-200 rounded-full h-1.5">
+              <div
+                className={`h-1.5 rounded-full transition-all duration-300 ${phaseInfo.color}`}
+                style={{ width: `${progress.uploadProgress}%` }}
+              />
+            </div>
+          )}
+          {progress.phase === 'processing' && (
+            <div className="mt-2 w-full bg-gray-200 rounded-full h-1.5 overflow-hidden">
+              <div className="h-1.5 bg-yellow-500 rounded-full animate-indeterminate" />
+            </div>
+          )}
+          {progress.error && (
+            <p className="mt-1 text-xs text-red-600">{progress.error}</p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function SourcePanel({
   documents,
   selectedDocuments,
@@ -63,10 +139,12 @@ export default function SourcePanel({
   onSelectDocument,
   onSelectAll,
   isUploading,
+  uploadProgress,
 }: SourcePanelProps) {
   const [isSourcesExpanded, setIsSourcesExpanded] = useState(true);
   const allSelected = documents.length > 0 && selectedDocuments.size === documents.length;
   const readyDocuments = documents.filter((d) => d.status === 'ready');
+  const progressItems = Array.from(uploadProgress.values());
 
   return (
     <div className="h-full flex flex-col bg-white border-r border-gray-200">
@@ -108,11 +186,20 @@ export default function SourcePanel({
 
         {isSourcesExpanded && (
           <div className="flex-1 overflow-y-auto">
-            {documents.length === 0 ? (
+            {/* Upload Progress Items */}
+            {progressItems.length > 0 && (
+              <div className="border-b border-gray-200">
+                {progressItems.map((progress) => (
+                  <UploadProgressItem key={progress.fileName} progress={progress} />
+                ))}
+              </div>
+            )}
+
+            {documents.length === 0 && progressItems.length === 0 ? (
               <div className="p-4 text-center text-gray-500 text-sm">
                 No documents uploaded yet
               </div>
-            ) : (
+            ) : documents.length > 0 ? (
               <>
                 {/* Select All */}
                 {readyDocuments.length > 0 && (
@@ -179,7 +266,7 @@ export default function SourcePanel({
                   ))}
                 </div>
               </>
-            )}
+            ) : null}
           </div>
         )}
       </div>
