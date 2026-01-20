@@ -1,0 +1,101 @@
+from pydantic import BaseModel, Field
+from typing import Optional, List, Any
+from datetime import datetime
+from uuid import UUID
+
+
+# Document schemas
+class DocumentBase(BaseModel):
+    filename: str
+    original_name: str
+    file_type: str
+    file_size: int
+    page_count: Optional[int] = None
+
+
+class DocumentCreate(DocumentBase):
+    pass
+
+
+class DocumentResponse(DocumentBase):
+    id: UUID
+    upload_date: datetime
+    status: str
+    metadata: Optional[dict] = Field(default=None, alias="doc_metadata")
+
+    class Config:
+        from_attributes = True
+        populate_by_name = True
+
+
+class DocumentStatusResponse(BaseModel):
+    id: UUID
+    status: str
+    message: Optional[str] = None
+
+
+# Chat session schemas
+class ChatSessionCreate(BaseModel):
+    title: Optional[str] = None
+    document_ids: Optional[List[UUID]] = None
+
+
+class ChatSessionResponse(BaseModel):
+    id: UUID
+    created_at: datetime
+    title: Optional[str] = None
+
+    class Config:
+        from_attributes = True
+
+
+# Chat message schemas
+class SourceReference(BaseModel):
+    document_id: str
+    document_name: str
+    page_number: Optional[int] = None
+    chunk_text: str
+
+
+class ChatMessageCreate(BaseModel):
+    content: str
+    document_ids: List[UUID]
+
+
+class ChatMessageResponse(BaseModel):
+    id: UUID
+    session_id: UUID
+    role: str
+    content: str
+    sources: Optional[List[SourceReference]] = None
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class ChatSessionWithMessages(ChatSessionResponse):
+    messages: List[ChatMessageResponse] = []
+    documents: List[DocumentResponse] = []
+
+
+# Summary schemas
+class SummaryRequest(BaseModel):
+    document_ids: List[UUID]
+    summary_type: str = "full"  # 'full', 'brief', 'detailed'
+
+
+class SummaryResponse(BaseModel):
+    id: UUID
+    document_id: UUID
+    summary_type: str
+    content: str
+    created_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+# Add documents to session
+class AddDocumentsRequest(BaseModel):
+    document_ids: List[UUID]
