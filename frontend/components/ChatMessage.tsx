@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { User, Bot, FileText, ChevronDown, ChevronUp } from 'lucide-react';
+import ReactMarkdown from 'react-markdown';
 import { ChatMessage as ChatMessageType, SourceReference } from '@/types';
 
 interface ChatMessageProps {
@@ -79,8 +80,8 @@ export default function ChatMessage({ message, isStreaming }: ChatMessageProps) 
         <div className="text-sm font-medium text-gray-900 mb-1">
           {isUser ? 'You' : 'Assistant'}
         </div>
-        <div className="text-sm text-gray-700 whitespace-pre-wrap">
-          {message.content}
+        <div className="text-sm text-gray-700 prose prose-sm max-w-none prose-p:my-2 prose-ul:my-2 prose-ol:my-2 prose-li:my-0 prose-headings:my-3 prose-strong:text-gray-900">
+          <ReactMarkdown>{message.content}</ReactMarkdown>
           {isStreaming && (
             <span className="inline-flex ml-1">
               <span className="typing-dot h-1.5 w-1.5 bg-gray-400 rounded-full mr-0.5" />
