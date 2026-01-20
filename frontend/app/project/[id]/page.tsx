@@ -180,6 +180,17 @@ export default function ProjectPage() {
     async (content: string) => {
       if (selectedDocuments.size === 0) return;
 
+      // Show user message immediately (optimistic)
+      const tempMessageId = uuidv4();
+      const userMessage: ChatMessage = {
+        id: tempMessageId,
+        session_id: sessionId || 'pending',
+        role: 'user',
+        content,
+        sources: null,
+        created_at: new Date().toISOString(),
+      };
+      setMessages((prev) => [...prev, userMessage]);
       setIsLoading(true);
       setStreamingMessage('');
 
@@ -193,16 +204,6 @@ export default function ProjectPage() {
           currentSessionId = session.id;
           setSessionId(currentSessionId);
         }
-
-        const userMessage: ChatMessage = {
-          id: uuidv4(),
-          session_id: currentSessionId,
-          role: 'user',
-          content,
-          sources: null,
-          created_at: new Date().toISOString(),
-        };
-        setMessages((prev) => [...prev, userMessage]);
 
         let fullResponse = '';
         let sources: SourceReference[] = [];
