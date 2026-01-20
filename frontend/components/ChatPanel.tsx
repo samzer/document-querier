@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
-import { Send, FileText, MessageSquare } from 'lucide-react';
+import { Send, FileText, MessageSquare, RefreshCw } from 'lucide-react';
 import { ChatMessage as ChatMessageType } from '@/types';
 import ChatMessage from './ChatMessage';
 
@@ -10,6 +10,7 @@ interface ChatPanelProps {
   streamingMessage: string | null;
   selectedDocumentCount: number;
   onSendMessage: (content: string) => void;
+  onRefresh: () => void;
   isLoading: boolean;
 }
 
@@ -25,6 +26,7 @@ export default function ChatPanel({
   streamingMessage,
   selectedDocumentCount,
   onSendMessage,
+  onRefresh,
   isLoading,
 }: ChatPanelProps) {
   const [inputValue, setInputValue] = useState('');
@@ -68,12 +70,24 @@ export default function ChatPanel({
             <MessageSquare className="h-5 w-5 text-gray-400" />
             <h2 className="text-lg font-semibold text-gray-900">Chat</h2>
           </div>
-          {selectedDocumentCount > 0 && (
-            <div className="flex items-center space-x-1 text-sm text-gray-500">
-              <FileText className="h-4 w-4" />
-              <span>{selectedDocumentCount} document{selectedDocumentCount !== 1 ? 's' : ''} selected</span>
-            </div>
-          )}
+          <div className="flex items-center space-x-3">
+            {selectedDocumentCount > 0 && (
+              <div className="flex items-center space-x-1 text-sm text-gray-500">
+                <FileText className="h-4 w-4" />
+                <span>{selectedDocumentCount} document{selectedDocumentCount !== 1 ? 's' : ''} selected</span>
+              </div>
+            )}
+            {messages.length > 0 && (
+              <button
+                onClick={onRefresh}
+                disabled={isLoading}
+                className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors disabled:opacity-50"
+                title="New chat"
+              >
+                <RefreshCw className="h-4 w-4" />
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

@@ -202,6 +202,13 @@ export default function Home() {
     [sessionId, selectedDocuments]
   );
 
+  // Chat refresh handler
+  const handleRefreshChat = () => {
+    setSessionId(null);
+    setMessages([]);
+    setStreamingMessage(null);
+  };
+
   // Studio handlers
   const handleSummaryComplete = (summary: Summary) => {
     setRecentSummaries((prev) => [summary, ...prev.slice(0, 9)]);
@@ -229,6 +236,7 @@ export default function Home() {
           streamingMessage={streamingMessage}
           selectedDocumentCount={selectedDocuments.size}
           onSendMessage={handleSendMessage}
+          onRefresh={handleRefreshChat}
           isLoading={isLoading}
         />
       </div>
