@@ -127,3 +127,6 @@ coverage/
 *.key
 secrets/
 credentials.json
+
+# Ignore Claude settings
+.claude
