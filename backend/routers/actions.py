@@ -74,28 +74,34 @@ async def summarize_documents_stream(
     if not request.document_ids:
         raise HTTPException(status_code=400, detail="No document IDs provided")
 
-    # Only support single document for streaming (for now)
-    if len(request.document_ids) != 1:
-        raise HTTPException(status_code=400, detail="Streaming summarization only supports one document at a time")
+    # Verify all documents exist and are ready
+    doc_names = []
+    for doc_id in request.document_ids:
+        result = await db.execute(
+            select(Document).where(Document.id == doc_id)
+        )
+        doc = result.scalar_one_or_none()
 
-    doc_id = request.document_ids[0]
+        if not doc:
+            raise HTTPException(status_code=404, detail=f"Document {doc_id} not found")
 
-    # Verify document exists and is ready
-    result = await db.execute(
-        select(Document).where(Document.id == doc_id)
-    )
-    doc = result.scalar_one_or_none()
+        if doc.status != 'ready':
+            raise HTTPException(status_code=400, detail=f"Document {doc.original_name} is not ready for summarization")
 
-    if not doc:
-        raise HTTPException(status_code=404, detail="Document not found")
+        doc_names.append(doc.original_name)
 
-    if doc.status != 'ready':
-        raise HTTPException(status_code=400, detail=f"Document {doc.original_name} is not ready for summarization")
+    # Build document info mapping
+    doc_ids = [str(doc_id) for doc_id in request.document_ids]
+    doc_info = {str(doc_id): name for doc_id, name in zip(request.document_ids, doc_names)}
+
+    # Use first document name for display, or combine if multiple
+    display_name = doc_names[0] if len(doc_names) == 1 else f"{doc_names[0]} (+{len(doc_names) - 1} more)"
 
     async def generate():
         async for chunk in summarize_with_progress(
-            document_id=str(doc_id),
-            document_name=doc.original_name,
+            document_ids=doc_ids,
+            document_names=doc_info,
+            display_name=display_name,
             summary_type=request.summary_type
         ):
             yield f"data: {chunk}\n\n"

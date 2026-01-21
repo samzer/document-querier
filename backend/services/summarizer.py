@@ -2,7 +2,7 @@ import os
 import io
 import json
 import asyncio
-from typing import List, AsyncGenerator
+from typing import List, AsyncGenerator, Union
 from openai import OpenAI, AsyncOpenAI
 from dotenv import load_dotenv
 from reportlab.lib.pagesizes import letter
@@ -89,18 +89,29 @@ def summarize_chunk_sync(text: str, summary_type: str = "brief", use_fast_model:
     return response.choices[0].message.content or ""
 
 
-async def summarize_chunk_async(text: str, summary_type: str = "brief", use_fast_model: bool = False) -> str:
+async def summarize_chunk_async(text: str, summary_type: str = "brief", use_fast_model: bool = False, multi_doc: bool = False) -> str:
     """Summarize a single chunk of text (async - non-blocking)."""
     prompt = SUMMARY_PROMPTS.get(summary_type, SUMMARY_PROMPTS["brief"])
     model = "gpt-4o-mini" if use_fast_model else "gpt-4o"
+
+    if multi_doc:
+        system_content = (
+            "You are an expert at summarizing content from multiple documents. "
+            "The content includes labels like [From: document name] to indicate the source. "
+            "Create clear, accurate summaries that capture the essential information from ALL documents."
+        )
+    else:
+        system_content = (
+            "You are an expert at summarizing documents. "
+            "Create clear, accurate summaries that capture the essential information."
+        )
 
     response = await async_client.chat.completions.create(
         model=model,
         messages=[
             {
                 "role": "system",
-                "content": "You are an expert at summarizing documents. "
-                          "Create clear, accurate summaries that capture the essential information."
+                "content": system_content
             },
             {
                 "role": "user",
@@ -115,30 +126,49 @@ async def summarize_chunk_async(text: str, summary_type: str = "brief", use_fast
 
 
 async def summarize_with_progress(
-    document_id: str,
-    document_name: str,
+    document_ids: Union[List[str], str],
+    document_names: dict = None,
+    display_name: str = "Document",
     summary_type: str = "full"
 ) -> AsyncGenerator[str, None]:
     """
-    Summarize a document with progress updates.
+    Summarize one or more documents with progress updates.
 
     Yields JSON strings with progress updates and final result.
     """
-    # Get all chunks for the document
-    chunks = get_document_chunks(document_id, limit=500)
+    # Normalize to list
+    if isinstance(document_ids, str):
+        document_ids = [document_ids]
 
-    if not chunks:
-        yield json.dumps({"type": "error", "message": "No content found for this document."})
+    if document_names is None:
+        document_names = {}
+
+    # Get chunks for each document, with fair distribution
+    num_docs = len(document_ids)
+    max_total_chunks = 100
+    chunks_per_doc = max(10, max_total_chunks // num_docs)  # At least 10 chunks per doc
+
+    all_chunks = []
+    for doc_id in document_ids:
+        chunks = get_document_chunks(doc_id, limit=chunks_per_doc)
+        doc_name = document_names.get(doc_id, f"Document {doc_id[:8]}")
+        # Add document name to each chunk's metadata
+        for chunk in chunks:
+            chunk['doc_label'] = doc_name
+        all_chunks.extend(chunks)
+        print(f"[Summarizer] Got {len(chunks)} chunks from document: {doc_name}")
+
+    if not all_chunks:
+        yield json.dumps({"type": "error", "message": "No content found for the selected documents."})
         return
 
-    total_chunks = len(chunks)
-    max_chunks = min(total_chunks, 100)
-    chunks = chunks[:max_chunks]
+    total_chunks = len(all_chunks)
+    chunks = all_chunks  # Use all collected chunks (already limited per document)
 
     yield json.dumps({
         "type": "progress",
         "stage": "Starting",
-        "message": f"Processing {max_chunks} chunks from document...",
+        "message": f"Processing {total_chunks} chunks from {num_docs} document(s)...",
         "progress": 5
     })
     await asyncio.sleep(0.1)
@@ -154,8 +184,16 @@ async def summarize_with_progress(
         # Small delay to ensure the progress event is sent before blocking
         await asyncio.sleep(0.1)
 
-        combined_text = "\n\n".join([chunk['text'] for chunk in chunks])
-        summary = await summarize_chunk_async(combined_text, summary_type)
+        # Include document labels if multiple documents
+        if num_docs > 1:
+            combined_text = "\n\n".join([
+                f"[From: {chunk.get('doc_label', 'Unknown')}]\n{chunk['text']}"
+                for chunk in chunks
+            ])
+        else:
+            combined_text = "\n\n".join([chunk['text'] for chunk in chunks])
+
+        summary = await summarize_chunk_async(combined_text, summary_type, multi_doc=(num_docs > 1))
 
         yield json.dumps({
             "type": "progress",
@@ -166,7 +204,7 @@ async def summarize_with_progress(
         await asyncio.sleep(0.1)
 
         # Generate PDF
-        pdf_base64 = generate_summary_pdf(summary, document_name, summary_type)
+        pdf_base64 = generate_summary_pdf(summary, display_name, summary_type)
 
         yield json.dumps({
             "type": "complete",
@@ -181,17 +219,25 @@ async def summarize_with_progress(
     total_groups = (len(chunks) + chunk_size - 1) // chunk_size
     intermediate_summaries = []
 
+    doc_word = "documents" if num_docs > 1 else "document"
     yield json.dumps({
         "type": "progress",
         "stage": "Analyzing",
-        "message": f"Analyzing document in {total_groups} sections...",
+        "message": f"Analyzing {doc_word} in {total_groups} sections...",
         "progress": 10
     })
     await asyncio.sleep(0.1)
 
     for i in range(0, len(chunks), chunk_size):
         group = chunks[i:i + chunk_size]
-        group_text = "\n\n".join([chunk['text'] for chunk in group])
+        # Include document labels if multiple documents
+        if num_docs > 1:
+            group_text = "\n\n".join([
+                f"[From: {chunk.get('doc_label', 'Unknown')}]\n{chunk['text']}"
+                for chunk in group
+            ])
+        else:
+            group_text = "\n\n".join([chunk['text'] for chunk in group])
 
         group_num = i // chunk_size + 1
         progress = 10 + int((group_num / total_groups) * 60)
@@ -205,7 +251,7 @@ async def summarize_with_progress(
         # Small delay to ensure the progress event is sent
         await asyncio.sleep(0.1)
 
-        summary = await summarize_chunk_async(group_text, "brief", use_fast_model=True)
+        summary = await summarize_chunk_async(group_text, "brief", use_fast_model=True, multi_doc=(num_docs > 1))
         intermediate_summaries.append(summary)
 
     yield json.dumps({
@@ -232,20 +278,29 @@ async def summarize_with_progress(
     await asyncio.sleep(0.1)
 
     # Generate final summary
-    final_prompt = f"""Based on the following section summaries, create a {summary_type} summary of the entire document.
+    if num_docs > 1:
+        final_prompt = f"""Based on the following section summaries from {num_docs} different documents, create a {summary_type} combined summary.
+
+Section Summaries:
+{final_input}
+
+Create a cohesive summary that integrates all the key information from ALL documents. Make sure to cover the main points from each document."""
+        system_content = "You are an expert at creating comprehensive summaries of multiple documents. Synthesize information from different sources into a cohesive narrative that covers all documents."
+    else:
+        final_prompt = f"""Based on the following section summaries, create a {summary_type} summary of the entire document.
 
 Section Summaries:
 {final_input}
 
 Create a cohesive summary that integrates all the key information:"""
+        system_content = "You are an expert at creating comprehensive document summaries. Synthesize information from multiple sections into a cohesive narrative."
 
     response = await async_client.chat.completions.create(
         model="gpt-4o",
         messages=[
             {
                 "role": "system",
-                "content": "You are an expert at creating comprehensive document summaries. "
-                          "Synthesize information from multiple sections into a cohesive narrative."
+                "content": system_content
             },
             {
                 "role": "user",
@@ -267,7 +322,7 @@ Create a cohesive summary that integrates all the key information:"""
     await asyncio.sleep(0.1)
 
     # Generate PDF
-    pdf_base64 = generate_summary_pdf(summary, document_name, summary_type)
+    pdf_base64 = generate_summary_pdf(summary, display_name, summary_type)
 
     yield json.dumps({
         "type": "complete",
