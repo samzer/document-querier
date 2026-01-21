@@ -1,9 +1,22 @@
 import uuid
 from datetime import datetime
-from sqlalchemy import Column, String, Integer, DateTime, ForeignKey, Text, Table
+from sqlalchemy import Column, String, Integer, DateTime, ForeignKey, Text, Table, JSON
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import relationship
+from sqlalchemy import TypeDecorator
 from db.database import Base
+
+
+class JSONType(TypeDecorator):
+    """A JSON type that works with both PostgreSQL (JSONB) and SQLite (JSON)."""
+    impl = JSON
+    cache_ok = True
+
+    def load_dialect_impl(self, dialect):
+        if dialect.name == 'postgresql':
+            return dialect.type_descriptor(JSONB())
+        else:
+            return dialect.type_descriptor(JSON())
 
 
 # Association table for session-document many-to-many relationship
@@ -47,7 +60,7 @@ class Document(Base):
     page_count = Column(Integer, nullable=True)
     upload_date = Column(DateTime, default=datetime.utcnow)
     status = Column(String(50), default='processing')
-    doc_metadata = Column(JSONB, nullable=True)
+    doc_metadata = Column(JSONType, nullable=True)
 
     summaries = relationship("Summary", back_populates="document", cascade="all, delete-orphan")
     sessions = relationship("ChatSession", secondary=session_documents, back_populates="documents")
@@ -74,7 +87,7 @@ class ChatMessage(Base):
     session_id = Column(UUID(as_uuid=True), ForeignKey('chat_sessions.id', ondelete='CASCADE'), nullable=False)
     role = Column(String(20), nullable=False)
     content = Column(Text, nullable=False)
-    sources = Column(JSONB, nullable=True)
+    sources = Column(JSONType, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     session = relationship("ChatSession", back_populates="messages")

@@ -108,7 +108,7 @@ class AddDocumentsRequest(BaseModel):
 
 # Project schemas
 class ProjectCreate(BaseModel):
-    name: str
+    name: str = Field(..., min_length=1)
     description: Optional[str] = None
 
 

@@ -220,15 +220,67 @@ Maximum file size: 50MB
 
 ### Running Tests
 
+#### Backend Tests
+
+The backend uses pytest with pytest-asyncio for async test support.
+
 ```bash
-# Backend
 cd backend
+
+# Activate virtual environment
+source venv/bin/activate  # On Windows: venv\Scripts\activate
+
+# Install test dependencies (included in requirements.txt)
+pip install -r requirements.txt
+
+# Run all tests
 pytest
 
-# Frontend
-cd frontend
-npm test
+# Run with verbose output
+pytest -v
+
+# Run specific test file
+pytest tests/test_services.py
+
+# Run with coverage report
+pytest --cov=. --cov-report=html
 ```
+
+**Test Structure:**
+- `tests/test_services.py` - Unit tests for document processing, embeddings, LLM, and summarization services
+- `tests/test_projects.py` - API tests for project endpoints
+- `tests/test_documents.py` - API tests for document upload and management
+- `tests/test_chat.py` - API tests for chat sessions and messages
+- `tests/test_actions.py` - API tests for summarization actions
+
+**Note:** Backend tests use an in-memory SQLite database and mock external services (OpenAI, ChromaDB), so no external dependencies are required to run them.
+
+#### Frontend Tests
+
+The frontend uses Jest with React Testing Library.
+
+```bash
+cd frontend
+
+# Install dependencies
+npm install
+
+# Run all tests
+npm test
+
+# Run tests in watch mode
+npm test -- --watch
+
+# Run specific test file
+npm test -- --testPathPattern=ChatPanel
+
+# Run with coverage report
+npm test -- --coverage
+```
+
+**Test Structure:**
+- `__tests__/components/` - Component tests (ChatPanel, SourcePanel, StudioPanel)
+- `__tests__/lib/` - API client and utility tests
 
 ### Database Migrations
 
