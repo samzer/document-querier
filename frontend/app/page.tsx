@@ -13,6 +13,8 @@ export default function Home() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const TITLE = "Document Q&A";
+  const DESCRIPTION = "Fast-track your queries";
 
   useEffect(() => {
     loadProjects();
@@ -59,12 +61,11 @@ export default function Home() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-3">
-              <div className="h-10 w-10 bg-primary-100 rounded-lg flex items-center justify-center">
-                <Sparkles className="h-6 w-6 text-primary-600" />
-              </div>
               <div>
-                <h1 className="text-2xl font-bold text-gray-900">Document Q&A</h1>
-                <p className="text-sm text-gray-500">Chat with your documents using AI</p>
+                <h1 className="text-4xl font-extrabold tracking-wide text-[#517daf] uppercase" style={{ letterSpacing: '0.08em' }}>
+                  {TITLE}
+                </h1>
+                <p className="text-sm text-gray-500">{DESCRIPTION}</p>
               </div>
             </div>
             <button
